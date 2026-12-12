@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kar-create-simple-cli-tool · built by Kar</title>
+<style>
+body{font:16px/1.55 system-ui,sans-serif;max-width:860px;margin:0 auto;padding:24px;color:#1b1b1b;background:#fbfaf7}
+h1{font-size:1.6em;margin:.2em 0}h2{font-size:1.15em;margin-top:1.4em}
+section{background:#fff;border:1px solid #e3e0d8;border-radius:10px;padding:14px 18px;margin:14px 0}
+label{display:block;font-weight:600;margin:.7em 0 .2em}select,textarea,button{font:inherit}
+textarea{width:100%;min-height:90px;box-sizing:border-box}
+button{margin-top:10px;padding:8px 18px;border-radius:8px;border:1px solid #222;background:#222;color:#fff;cursor:pointer}
+pre{background:#f3f1ec;padding:12px;border-radius:8px;white-space:pre-wrap;word-break:break-word;min-height:2em}
+@media (prefers-color-scheme:dark){body{background:#151515;color:#eee}section{background:#1e1e1e;border-color:#333}pre{background:#262626}}
+</style>
+</head>
+<body>
+<h1>kar-create-simple-cli-tool</h1>
+<p><strong>What it is:</strong> Create a simple CLI tool that launches a fall-os VM and reads a kard deck PDF to display a random card in the terminal; this lets a user see an AI tool card inside the operating system. First step: Start by cloning the fall-os repository and running its development VM. Why: It gives a quick, hands‑on way to explore how AI tool cards could be managed by the operating system.</p>
+<section>
+<h2>Start here</h2>
+<ol>
+<li>Pick one of the tool's functions in the list below.</li>
+<li>Type its inputs as JSON values separated by commas, for example <code>"some text", 3</code> or <code>{"a": 1}</code>.</li>
+<li>Press <strong>Run</strong>. The answer appears underneath. A bad input gets a plain answer back, not a crash.</li>
+</ol>
+<label for="fn">Function</label>
+<select id="fn"></select>
+<label for="args">Inputs (JSON values, comma separated)</label>
+<textarea id="args" spellcheck="false"></textarea>
+<button id="run" type="button">Run</button>
+<pre id="out" aria-live="polite"></pre>
+</section>
+<section>
+<h2>How it works</h2>
+<p>The logic is one small file of pure functions (<code>kernel.mjs</code>): no network, no storage, nothing sent anywhere. This page carries that same file, copied in byte for byte, so what runs here is exactly the code the tests check. The tests were put through a mutation gate (the code broken on purpose, one point at a time) and caught every break before the page was published.</p>
+</section>
+<section>
+<h2>Limits</h2>
+<ul>
+<li>This is the first, smallest working piece of the idea, not the whole of it.</li>
+<li>It was built by Kar unattended, at night; a person has not reviewed it.</li>
+<li>It keeps nothing: no account, no server, no storage. Close the page and the inputs are gone.</li>
+</ul>
+</section>
+<p><small>Built by Kar for AI Native Solutions. Source and tests: <a href="https://github.com/sjgant80-hub/kar-create-simple-cli-tool">github.com/sjgant80-hub/kar-create-simple-cli-tool</a>.</small></p>
+<script type="module">
+// kernel.mjs
+// Pure utility functions for a minimal fall‑os card viewer.
+// No external imports – everything is written inline.
+
+const _randId = () => `vm-${Math.random().toString(36).slice(2, 8)}`
+
+/**
+ * Simulate launching a VM.
+ * @param {object} opts – must contain a non‑empty string `name`.
+ * @returns {{ok:true, vmId:string}|{ok:false, why:string}}
+ */
+export const launchVM = (opts) => {
+  if (typeof opts !== 'object' || opts === null) {
+    return { ok: false, why: 'opts must be an object' }
+  }
+  const { name } = opts
+  if (typeof name !== 'string' || name.trim() === '') {
+    return { ok: false, why: 'name must be a non‑empty string' }
+  }
+  return { ok: true, vmId: _randId() }
+}
+
+/**
+ * Simulate stopping a VM.
+ * @param {string} vmId
+ * @returns {{ok:true}|{ok:false, why:string}}
+ */
+export const stopVM = (vmId) => {
+  if (typeof vmId !== 'string' || vmId.trim() === '') {
+    return { ok: false, why: 'vmId must be a non‑empty string' }
+  }
+  return { ok: true }
+}
+
+/**
+ * Very naive “PDF” parser – expects a string where each line is a card name.
+ * @param {string|Uint8Array} data
+ * @returns {{ok:true, deck:Array<string>}|{ok:false, why:string}}
+ */
+export const parseDeck = (data) => {
+  if (typeof data === 'string') {
+    const deck = data.split('\n').map(l => l.trim()).filter(l => l !== '')
+    return { ok: true, deck }
+  }
+  if (data instanceof Uint8Array) {
+    const txt = new TextDecoder().decode(data)
+    return parseDeck(txt)
+  }
+  return { ok: false, why: 'data must be a string or Uint8Array' }
+}
+
+/**
+ * Return a random card from a deck.
+ * Validates that the deck is a non‑empty array of non‑empty strings.
+ * @param {Array<string>} deck
+ * @returns {{ok:true, card:string}|{ok:false, why:string}}
+ */
+export const randomCard = (deck) => {
+  if (!Array.isArray(deck)) {
+    return { ok: false, why: 'deck must be an array' }
+  }
+  if (deck.length === 0) {
+    return { ok: false, why: 'deck is empty' }
+  }
+  // Validate every entry before selecting
+  for (const entry of deck) {
+    if (typeof entry !== 'string' || entry.trim() === '') {
+      return { ok: false, why: 'invalid card at chosen index' }
+    }
+  }
+  const idx = Math.floor(Math.random() * deck.length)
+  const card = deck[idx]
+  return { ok: true, card }
+}
+
+/**
+ * Simple validator for a card name.
+ * @param {any} card
+ * @returns {boolean}
+ */
+export const isValidCard = (card) => typeof card === 'string' && card.trim() !== ''
+
+/**
+ * Return a static list of “running” VMs (placeholder).
+ * @returns {Array<string>}
+ */
+export const listVMs = () => {
+  return ['vm-demo1', 'vm-demo2']
+}
+
+{
+const kar$fns={"launchVM":typeof launchVM==='function'?launchVM:null,"stopVM":typeof stopVM==='function'?stopVM:null,"parseDeck":typeof parseDeck==='function'?parseDeck:null,"randomCard":typeof randomCard==='function'?randomCard:null,"isValidCard":typeof isValidCard==='function'?isValidCard:null,"listVMs":typeof listVMs==='function'?listVMs:null};
+const kar$sel=document.getElementById('fn'),kar$args=document.getElementById('args'),kar$out=document.getElementById('out');
+for(const kar$n of Object.keys(kar$fns)){if(kar$fns[kar$n]){const kar$o=document.createElement('option');kar$o.textContent=kar$n;kar$sel.appendChild(kar$o);}}
+if(!kar$sel.options.length){kar$out.textContent='This build exports no function to run.';}
+document.getElementById('run').addEventListener('click',async()=>{
+try{const kar$a=kar$args.value.trim();const kar$v=await kar$fns[kar$sel.value](...(kar$a?JSON.parse('['+kar$a+']'):[]));kar$out.textContent=typeof kar$v==='string'?kar$v:JSON.stringify(kar$v,null,2);}
+catch(kar$e){kar$out.textContent='Could not run: '+kar$e.message;}
+});
+}
+</script>
+</body>
+</html>
